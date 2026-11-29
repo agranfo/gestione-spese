@@ -1,0 +1,5 @@
+# Backup personali: non committare mai i dati finanziari.
+spese-andrea-*.json
+spese-giulia-*.json
+.DS_Store
+Thumbs.db
