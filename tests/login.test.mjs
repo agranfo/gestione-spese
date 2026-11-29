@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {PROFILI} from '../js/config.js';
+import {creaStorage,statoAccount,registraAccount,accediAccount,vuoto} from '../js/storage.js';
+const map=new Map(), provider={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+const a=PROFILI.andrea,g=PROFILI.giulia;
+const old=vuoto(a);old.movimenti=[{id:'m1',tipo:'entrata',importo:200000,categoria:'Stipendio',data:'2026-11-10',nota:'dato-finanziario-privato'}];
+map.set(a.chiaveStorage,JSON.stringify(old));
+assert.equal(statoAccount(provider).filter(x=>x.registrato).length,0);
+const A=await registraAccount('andrea','Andrea_1','password-test-andrea-2026',provider);
+assert.equal(A.profilo.id,'andrea');assert.deepEqual(await A.storage.carica(),old);
+assert(!map.get(a.chiaveStorage).includes('dato-finanziario-privato'));assert(!map.get(a.chiaveStorage).includes('password-test'));
+assert.equal(statoAccount(provider)[0].registrato,true);
+await assert.rejects(()=>registraAccount('andrea','diverso','password-test-diverso',provider));
+await assert.rejects(()=>registraAccount('giulia','andrea_1','password-test-diverso',provider));
+const G=await registraAccount('giulia','giulia_1','password-test-giulia-2026',provider);
+assert.deepEqual(await G.storage.carica(),vuoto(g));
+await assert.rejects(()=>accediAccount('andrea_1','password-test-giulia-2026',provider));
+await assert.rejects(()=>accediAccount('sconosciuto','password-test-giulia-2026',provider));
+const A2=await accediAccount('ANDREA_1','password-test-andrea-2026',provider);
+assert.equal(A2.profilo.id,'andrea');assert.deepEqual(await A2.storage.carica(),old);
+const nuovo=await A2.storage.carica();nuovo.risparmiIniziali=30000;
+const prima=JSON.parse(map.get(a.chiaveStorage));await A2.storage.salva(nuovo);
+assert.notEqual(JSON.parse(map.get(a.chiaveStorage)).iv,prima.iv);
+assert.deepEqual(await (await accediAccount('andrea_1','password-test-andrea-2026',provider)).storage.carica(),nuovo);
+await assert.rejects(()=>A.storage.salva(old)); // scheda obsoleta
+assert.equal((await G.storage.carica()).risparmiIniziali,0);
+assert.equal(A2.storage.salvaTema('scuro'),true);assert.equal(G.storage.leggiTema(),null);
+const backup=await A2.storage.esporta(nuovo);assert(!backup.json.includes('password-test'));assert.equal((await A2.storage.leggiBackup(backup.json)).risparmiIniziali,30000);
+await assert.rejects(()=>G.storage.leggiBackup(backup.json));
+await assert.rejects(()=>creaStorage(a,provider).carica()); // vecchia API non legge dati cifrati
+const saved=map.get(a.chiaveStorage);const bad=JSON.parse(saved);bad.cifrato=(bad.cifrato[0]==='A'?'B':'A')+bad.cifrato.slice(1);map.set(a.chiaveStorage,JSON.stringify(bad));
+await assert.rejects(()=>accediAccount('andrea_1','password-test-andrea-2026',provider));map.set(a.chiaveStorage,saved);
+console.log('OK: registrazione, login errato, profili separati, migrazione, dati cifrati, modifiche, nonce, backup, conflitti, manomissione.');

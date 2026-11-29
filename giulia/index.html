@@ -1,15 +1,5 @@
 <!doctype html>
-<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#176c60"><meta name="apple-mobile-web-app-capable" content="yes"><title>Spese di Giulia</title><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="../css/style.css"><link rel="icon" href="../icons/icon-192.png"><link rel="apple-touch-icon" href="../icons/icon-192.png"></head>
-<body data-profilo="giulia"><div id="app"><p>Caricamento…</p></div><noscript>Attiva JavaScript per utilizzare l’app.</noscript><script type="module">
-// Mostra un errore leggibile anche se un modulo non riesce a essere caricato.
-import('../js/app.js').catch(err=>{
-  console.error('Avvio non riuscito:',err);
-  const app=document.getElementById('app');
-  app.replaceChildren();
-  const h=document.createElement('h1');h.textContent='Impossibile avviare l’app';
-  const p=document.createElement('p');p.textContent='Errore: '+err.message;
-  const note=document.createElement('p');note.textContent='Ricarica la pagina o verifica che tutti i file siano aggiornati. Non cancellare i dati del sito.';
-  const button=document.createElement('button');button.textContent='Riprova';button.addEventListener('click',()=>location.reload());
-  app.append(h,p,note,button);
-});
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#176c60"><meta name="apple-mobile-web-app-capable" content="yes"><title>Spese di coppia – Accesso</title><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="../css/style.css"><link rel="icon" href="../icons/icon-192.png"><link rel="apple-touch-icon" href="../icons/icon-192.png"></head>
+<body><div id="app"><p>Caricamento…</p></div><noscript>Attiva JavaScript per utilizzare l’app.</noscript><script type="module">
+import('../js/login.js').catch(err=>{console.error(err);const app=document.getElementById('app');app.textContent='Impossibile avviare l’app: '+err.message+'. Non cancellare i dati del browser.';});
 </script><script type="module" src="../js/pwa.js"></script></body></html>

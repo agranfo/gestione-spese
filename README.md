@@ -36,3 +36,9 @@ Implementare in `storage.js` la stessa interfaccia asincrona (`carica`, `salva`,
 
 ### v1.3.1 – Correzione avvio
 Pacchetto completo, non incrementale. Comprende modello.js compatibile con i due conti e messaggio diagnostico in caso di errore di caricamento. Cache PWA v1.3.1. Le chiavi storage e lo schema finanziario non cambiano.
+
+## v1.4 — Accesso locale cifrato
+
+Tutte le pagine, comprese `/andrea/` e `/giulia/`, richiedono username e password. Registrare una volta il proprio profilo **sul browser/dispositivo usato**. Username univoco nel browser, password di almeno 12 caratteri. La registrazione conserva e cifra i movimenti preesistenti (AES-256-GCM, PBKDF2-HMAC-SHA256 600.000 iterazioni, sale e nonce casuali). La chiave è in memoria, non persistente; Esci o ricarica richiedono il login. I nomi account e metadati della busta non sono cifrati. Non esiste un server di identità; non è possibile verificare l'identità di chi registra per primo un profilo non ancora protetto. Non è possibile recuperare la password: conservare un backup JSON prima dell'aggiornamento e periodicamente. I backup sono in chiaro e vanno conservati privatamente, non su GitHub. I dati non si sincronizzano tra dispositivi. Il browser, eventuali estensioni, codice dello stesso origin o un aggiornamento malevolo possono accedere ai dati durante lo sblocco; non è una garanzia contro tali minacce. Per un login universale con autorizzazione server serve un backend.
+
+La radice e i precedenti URL dei profili hanno la stessa schermata di login. Il manifest alla radice consente l'installazione della PWA. La nuova cache include tutti i moduli; gli aggiornamenti successivi mostrano il pulsante Aggiorna. Per uscire dalla vecchia cache v1.3.1 chiudere tutte le schede/app oppure rimuovere soltanto il vecchio service worker, senza cancellare i dati del sito. Non riportare l'app a versioni che non comprendono la busta cifrata.
