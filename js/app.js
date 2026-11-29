@@ -40,7 +40,9 @@ pulsanteTema.addEventListener('click',()=>{
   applicaTema();
   if(!storage.salvaTema(temaScelto))toast('Tema cambiato, ma non è stato possibile memorizzare la preferenza.');
 });
-preferenzaSistema.addEventListener('change',()=>{if(!temaScelto)applicaTema();});
+const cambioSistema=()=>{if(!temaScelto)applicaTema();};
+if(preferenzaSistema.addEventListener)preferenzaSistema.addEventListener('change',cambioSistema);
+else preferenzaSistema.addListener?.(cambioSistema);
 const dialog=$('#editor');
 function toast(msg){$('#toast').textContent=msg;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').textContent='',4500);}
 function errore(err){toast(err.message||String(err));}

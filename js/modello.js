@@ -10,6 +10,30 @@ export function fissePeriodo(dati,k,giorno) {
     return [{...v,id:f.id,data:scadenza(k,giorno,v.giorno),pagata:!!dati.pagamenti[k]?.[f.id]}];
   }).sort((a,b)=>a.data.localeCompare(b.data));
 }
+// Il trasferimento è un solo movimento: addebito sul principale e accredito sui risparmi.
+// I saldi dei conti non dipendono dal periodo visualizzato.
+export function contoRisparmi(dati,oggi=dataISO()) {
+  const iniziali=dati.risparmiIniziali??0;
+  const movimenti=dati.movimenti.filter(m=>m.tipo==='risparmio').sort((a,b)=>b.data.localeCompare(a.data));
+  const accantonati=movimenti.filter(m=>m.data<=oggi).reduce((s,m)=>s+m.importo,0);
+  return {iniziali,accantonati,totale:iniziali+accantonati,movimenti};
+}
+export function saldiConti(dati,giorno,oggi=dataISO()) {
+  const iniziale=dati.principaleIniziale??0;
+  let principale=iniziale;
+  for(const m of dati.movimenti) {
+    if(m.data>oggi)continue;
+    principale+=m.tipo==='entrata'?m.importo:-m.importo;
+  }
+  // Una ricorrenza marcata pagata nel periodo attuale o precedente è già addebitata,
+  // anche se la scadenza nominale è futura (non registriamo la data effettiva del pagamento).
+  const corrente=chiavePeriodo(oggi,giorno);
+  for(const k of Object.keys(dati.pagamenti)) {
+    if(k>corrente)continue;
+    for(const f of fissePeriodo(dati,k,giorno))if(f.pagata)principale-=f.importo;
+  }
+  return {principale,risparmi:contoRisparmi(dati,oggi).totale};
+}
 export function riepilogo(dati,k,giorno) {
   const movimenti=dati.movimenti.filter(m=>chiavePeriodo(m.data,giorno)===k).sort((a,b)=>b.data.localeCompare(a.data));
   const fisse=fissePeriodo(dati,k,giorno);

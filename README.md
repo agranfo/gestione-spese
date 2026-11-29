@@ -33,3 +33,6 @@ Aprire il profilo online almeno una volta e attendere l'installazione del servic
 
 ## Futuro backend
 Implementare in `storage.js` la stessa interfaccia asincrona (`carica`, `salva`, `elenca`, `esporta`, `leggiBackup`, `importa`). `salva` e `importa` restituiscono lo snapshot validato. Per un server condiviso sarà anche necessario progettare autenticazione, autorizzazioni, gestione della concorrenza e migrazione; questi servizi non sono implementati in questa versione locale.
+
+### v1.3.1 – Correzione avvio
+Pacchetto completo, non incrementale. Comprende modello.js compatibile con i due conti e messaggio diagnostico in caso di errore di caricamento. Cache PWA v1.3.1. Le chiavi storage e lo schema finanziario non cambiano.
