@@ -16,9 +16,11 @@ App statica, mobile-first, senza dipendenze runtime. Due profili, un solo codice
 
 ## Regole
 - Andrea: 10–9; Giulia: mese civile. Il 31 diventa l'ultimo giorno dei mesi più corti.
-- Saldo effettivo = entrate − spese pagate − risparmi. Saldo previsto = effettivo − fisse non pagate. Nessun riporto automatico dal periodo precedente.
+- Saldo netto del periodo = entrate − spese pagate − trasferimenti ai risparmi. Saldo previsto del periodo = netto − fisse non pagate. Il riepilogo mensile rimane indipendente dai saldi dei conti.
+- Conto principale = saldo iniziale modificabile + tutte le entrate − tutte le spese pagate − trasferimenti ai risparmi. Conto risparmi = saldo iniziale modificabile + trasferimenti ai risparmi. I conti conservano il saldo tra periodi; i movimenti con data futura non sono inclusi nei saldi attuali. Le ricorrenze marcate pagate nel periodo attuale o precedente sono già addebitate anche se la scadenza nominale è futura. I saldi iniziali devono precedere tutti i movimenti registrati; non modificano i riepiloghi dei periodi. Nessun patrimonio aggregato.
 - Le ricorrenze si creano dal periodo selezionato. Modifiche/interruzioni valgono da tale periodo fino a una revisione successiva. Lo stato pagato è indipendente per periodo. La modifica o l'eliminazione dal periodo corrente può cambiare il saldo corrente.
-- Backup JSON con versione 1; l'importazione sostituisce i dati, rifiuta schema non supportato e profilo diverso. Promemoria ogni 14 giorni. Conservare i backup fuori dal repository.
+- Backup JSON con versione 3 (i dati e i backup versione 1 e 2 sono migrati automaticamente, mantenendo la chiave storage); l'importazione sostituisce i dati, rifiuta schema non supportato e profilo diverso. Promemoria ogni 14 giorni. Conservare i backup fuori dal repository.
+- Tema chiaro/scuro: sole o luna nell’intestazione di ogni profilo. Al primo avvio segue il sistema; una scelta manuale si conserva sul browser con una chiave separata per profilo. Non fa parte del backup finanziario.
 - LocalStorage separato per profilo, dominio e browser. Non è autenticazione, cifratura o sincronizzazione. Evitare modifiche simultanee da più schede dello stesso profilo.
 
 ## Avvio e pubblicazione

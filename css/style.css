@@ -95,7 +95,7 @@ p {
 }
 .tabs {
   display:grid;
-  grid-template-columns:repeat(3,1fr);
+  grid-template-columns:repeat(4,minmax(0,1fr));
   background:#e5ebee;
   border-radius:13px;
   padding:4px;
@@ -108,6 +108,8 @@ p {
   min-height:44px;
   border-radius:10px;
   font-weight:650;
+  font-size:clamp(.75rem,3.4vw,.95rem);
+  padding:4px 2px;
   color:var(--muted);
 }
 .tabs .active {
@@ -224,6 +226,7 @@ p {
   background:#eaf5ee!important;
   border-color:#cfe6d6!important;
 }
+.fund-amount {font-size:1.55rem;font-weight:750;color:var(--accent);font-variant-numeric:tabular-nums;}
 .quick {
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
@@ -576,8 +579,8 @@ dialog::backdrop {
     grid-template-columns:repeat(4,minmax(0,1fr));
   }
 }
-@media(prefers-color-scheme:dark) {
-  :root {
+/* Il tema manuale prevale sul tema del sistema. */
+  :root[data-tema="scuro"] {
     color-scheme:dark;
     --bg:#121c22;
     --paper:#1c2930;
@@ -588,35 +591,94 @@ dialog::backdrop {
     --accent2:#22473d;
     --danger:#ffa3a7;
   }
-  .logo,.primary {
+  :root[data-tema="scuro"] .logo,:root[data-tema="scuro"] .primary {
     background:#176c60;
     color:white;
   }
-  .tabs,.bar,.item-icon {
+  :root[data-tema="scuro"] .tabs,:root[data-tema="scuro"] .bar,:root[data-tema="scuro"] .item-icon {
     background:#26363d;
   }
-  .savings,.savings-panel,.saving-btn {
+  :root[data-tema="scuro"] .savings,:root[data-tema="scuro"] .savings-panel,:root[data-tema="scuro"] .saving-btn {
     background:#203c33!important;
     border-color:#34584a!important;
   }
-  .profile-card {
+  :root[data-tema="scuro"] .profile-card {
     background:var(--paper);
   }
-  .pay {
+  :root[data-tema="scuro"] .pay {
     background:#42361f;
     color:#f1d5a5;
     border-color:#6c5735;
   }
-  .pay.paid {
+  :root[data-tema="scuro"] .pay.paid {
     background:#22473d;
     border-color:#426f5f;
   }
-  .notice {
+  :root[data-tema="scuro"] .notice {
     background:#42361f;
     color:#f1d5a5;
     border-color:#6c5735;
   }
-  .field input,.field select,.field textarea {
+  :root[data-tema="scuro"] .field input,:root[data-tema="scuro"] .field select,:root[data-tema="scuro"] .field textarea {
+    border-color:var(--line);
+  }
+@media(prefers-color-scheme:dark) {
+  :root:not([data-tema]) {
+    color-scheme:dark;
+    --bg:#121c22;
+    --paper:#1c2930;
+    --ink:#edf5f2;
+    --muted:#a9bdc2;
+    --line:#34464e;
+    --accent:#7ed4bd;
+    --accent2:#22473d;
+    --danger:#ffa3a7;
+  }
+  :root:not([data-tema]) .logo,:root:not([data-tema]) .primary {
+    background:#176c60;
+    color:white;
+  }
+  :root:not([data-tema]) .tabs,:root:not([data-tema]) .bar,:root:not([data-tema]) .item-icon {
+    background:#26363d;
+  }
+  :root:not([data-tema]) .savings,:root:not([data-tema]) .savings-panel,:root:not([data-tema]) .saving-btn {
+    background:#203c33!important;
+    border-color:#34584a!important;
+  }
+  :root:not([data-tema]) .profile-card {
+    background:var(--paper);
+  }
+  :root:not([data-tema]) .pay {
+    background:#42361f;
+    color:#f1d5a5;
+    border-color:#6c5735;
+  }
+  :root:not([data-tema]) .pay.paid {
+    background:#22473d;
+    border-color:#426f5f;
+  }
+  :root:not([data-tema]) .notice {
+    background:#42361f;
+    color:#f1d5a5;
+    border-color:#6c5735;
+  }
+  :root:not([data-tema]) .field input,:root:not([data-tema]) .field select,:root:not([data-tema]) .field textarea {
     border-color:var(--line);
   }
 }
+
+/* I due conti hanno pari gerarchia e restano affiancati anche su smartphone. */
+.accounts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.account {min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;}
+.account>span {font-size:.82rem;color:var(--muted);font-weight:650;}
+.account>strong {font-size:clamp(1.05rem,4.9vw,1.8rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.account .small {white-space:normal;margin-top:auto;}
+.account-note {margin:7px 0 15px;}
+
+/* Pulsante tema accessibile, con area tattile da 44 px. */
+.brand {min-width:0;}
+.top-actions {display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.theme-toggle {width:44px;height:44px;display:grid;place-items:center;background:var(--paper);border:1px solid var(--line);border-radius:12px;color:#94620c;flex:none;padding:0;}
+.theme-toggle svg {width:23px;height:23px;}
+:root[data-tema="scuro"] .theme-toggle {color:#b9d1ff;}
+@media(max-width:380px) {.top-actions {flex-direction:column;align-items:flex-end;gap:3px;}}
