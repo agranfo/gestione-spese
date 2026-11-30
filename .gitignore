@@ -3,3 +3,6 @@ spese-andrea-*.json
 spese-giulia-*.json
 .DS_Store
 Thumbs.db
+
+# Local copies of private SQL or backups
+*.private.sql

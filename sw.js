@@ -1,8 +1,8 @@
 // Incrementare VERSIONE a ogni pubblicazione che modifica i file dell'app.
-const VERSIONE='v1.4.0';
+const VERSIONE='v2.0.0';
 const PREFIX='spese-coppia:'+self.registration.scope+':';
 const CACHE=PREFIX+VERSIONE;
-const FILES=['./','./index.html','./manifest.webmanifest','./js/login.js','./andrea/','./andrea/index.html','./giulia/','./giulia/index.html','./andrea/manifest.webmanifest','./giulia/manifest.webmanifest','./css/style.css','./js/app.js','./js/config.js','./js/periodi.js','./js/modello.js','./js/storage.js','./js/pwa.js','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png'];
+const FILES=['./','./index.html','./manifest.webmanifest','./js/login.js','./js/backend.js','./js/supabase-config.js','./andrea/','./andrea/index.html','./giulia/','./giulia/index.html','./andrea/manifest.webmanifest','./giulia/manifest.webmanifest','./css/style.css','./js/app.js','./js/config.js','./js/periodi.js','./js/modello.js','./js/storage.js','./js/pwa.js','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png'];
 const urls=FILES.map(f=>new URL(f,self.registration.scope).href);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(urls.map(url=>new Request(url,{cache:'reload'}))))));
 // Il nuovo worker prende il controllo dopo la chiusura delle schede precedenti,

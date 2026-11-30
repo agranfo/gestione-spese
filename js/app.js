@@ -2,7 +2,7 @@ import {CATEGORIE,GIORNI_BACKUP} from './config.js';
 import {dataISO,leggiData,chiavePeriodo,spostaPeriodo,intervallo,etichettaPeriodo,formatoData,centesimi,euro} from './periodi.js';
 import {riepilogo,periodiStorico,impostaVersione,contoRisparmi,saldiConti} from './modello.js';
 
-// Avvio consentito solo dopo lo sblocco crittografico del profilo.
+// Avvio consentito solo dopo autenticazione e associazione server del profilo.
 export async function avviaApp(p, storage) {
 const g=p.giornoInizio;
 const $=s=>document.querySelector(s);
@@ -18,7 +18,7 @@ document.title=`Spese di ${p.nome}`;
 // Una pagina ripristinata dalla back-forward cache deve richiedere nuovamente la password.
 window.addEventListener('pageshow',ev=>{if(ev.persisted){root.replaceChildren();location.reload();}});
 root.innerHTML=`
-<header class="top"><div class="brand"><div class="logo">€</div><div><span class="eyebrow">BILANCIO PERSONALE</span><h1>Spese di ${e(p.nome)}</h1></div></div><div class="top-actions"><button type="button" class="theme-toggle" id="tema" aria-label="Cambia tema"></button><button type="button" class="small" data-act="logout">Esci</button></div></header>
+<header class="top"><div class="brand"><div class="logo">€</div><div><span class="eyebrow">BILANCIO PERSONALE</span><h1>Spese di ${e(p.nome)}</h1></div></div><div class="top-actions"><button type="button" class="theme-toggle" id="tema" aria-label="Cambia tema"></button><button type="button" class="small" data-act="refresh">Aggiorna dati</button><button type="button" class="small" data-act="logout">Esci</button></div></header>
 <nav class="tabs" aria-label="Sezioni"><button data-act="periodo" class="active">Periodo</button><button data-act="risparmi">Risparmi</button><button data-act="storico">Storico</button><button data-act="backup">Backup</button></nav>
 <div id="avviso"></div><main id="contenuto"></main>
 <dialog id="editor"><form id="modulo"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="icon-btn" data-act="chiudi" aria-label="Chiudi">✕</button></div><div id="campi"></div><p id="errore-form" class="error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary" data-act="chiudi">Annulla</button><button type="submit" class="primary">Salva</button></div></form></dialog>
@@ -130,7 +130,8 @@ function editorF(f){apri(f?'Modifica spesa fissa':'Nuova spesa fissa',campo('Nom
 async function esporta(){if(busy)return;busy=true;try{const {json,dati:nuovi}=await storage.esporta(dati);const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`spese-${p.id}-${dataISO()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);dati=await storage.salva(nuovi);render();toast('Esportazione avviata. Verifica che il file sia stato salvato.');}finally{busy=false;}}
 root.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-act]');if(!b||busy)return;const act=b.dataset.act, ident=b.dataset.id;
-  if(act==='logout'){root.replaceChildren();location.reload();return;}
+  if(act==='logout'){busy=true;try{await storage.logout?.();}catch{}finally{root.replaceChildren();location.reload();}return;}
+  if(act==='refresh'){busy=true;try{dati=await storage.carica();render();toast('Dati aggiornati dal server.');}catch(err){errore(err);}finally{busy=false;}return;}
   if(!dati){if(act==='import')$('#file-backup').click();return;}
   try{
     if(['periodo','risparmi','storico','backup'].includes(act)){vista=act;render();return;}
@@ -154,6 +155,8 @@ root.addEventListener('click',async ev=>{
 $('#modulo').addEventListener('submit',async ev=>{ev.preventDefault();if(busy)return;try{$('#errore-form').textContent='';if(await handler(new FormData(ev.target))!==false){dialog.close();toast('Salvato');}}catch(err){$('#errore-form').textContent=err.message;}});
 $('#file-backup').addEventListener('change',async ev=>{const file=ev.target.files[0];ev.target.value='';if(!file||busy)return;busy=true;try{const nuovo=await storage.leggiBackup(await file.text());if(!confirm(`Sostituire tutti i dati di ${p.nome} con questo backup? (${nuovo.movimenti.length} movimenti, ${nuovo.fisse.length} ricorrenze).`))return;dati=await storage.importa(nuovo);k=corrente();render();toast('Backup importato.');}catch(err){errore(err);}finally{busy=false;}});
 // In caso di dati illeggibili, non sovrascrivere nulla.
-try{dati=await storage.carica();render();}catch(err){$('#contenuto').innerHTML=`<section class="panel"><h2>Impossibile leggere i dati</h2><p>${e(err.message)}. I dati esistenti non sono stati sovrascritti.</p><p>Controlla le impostazioni del browser o ripristina un backup prima di cancellare i dati del sito.</p>${button('import','Ripristina da backup','secondary')}</section>`;}
+// Aggiornamento automatico al ritorno in primo piano, senza interrompere un editor aperto.
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||busy||dialog.open||!dati)return;busy=true;try{dati=await storage.carica();render();}catch(err){errore(err);}finally{busy=false;}});
+try{dati=await storage.carica();render();}catch(err){$('#contenuto').innerHTML=`<section class="panel"><h2>Impossibile leggere i dati</h2><p>${e(err.message)}. I dati esistenti non sono stati sovrascritti.</p><p>Verifica la connessione e premi Aggiorna dati.</p>${button('import','Ripristina da backup','secondary')}</section>`;}
 
 }
