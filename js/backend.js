@@ -3,6 +3,18 @@ import { SUPABASE_URL, SUPABASE_KEY } from './supabase-config.js';
 import { PROFILI } from './config.js';
 import { creaStorage, valida } from './storage.js';
 
+// Gli alias sono pubblici e non corrispondono a caselle email reali.
+// La scelta del profilo effettivo è sempre effettuata dalla riga protetta da RLS.
+const ACCOUNT = Object.freeze({agranfo:'agranfo@spese-coppia.example.com',giulia:'giulia@spese-coppia.example.com'});
+export function emailAccount(username){
+  const u=String(username).trim().toLowerCase();
+  if(!Object.hasOwn(ACCOUNT,u))throw Error('Username o password non validi.');
+  return ACCOUNT[u];
+}
+export function verificaNuovaPassword(password){
+  if(typeof password!=='string'||[...password].length<10||new TextEncoder().encode(password).length>72)
+    throw Error('Usa almeno 10 caratteri e non superare 72 byte UTF-8.');
+}
 export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThis.fetch,preferenze=globalThis.localStorage}={}) {
   const base=url.replace(/\/$/,'');
   function configurato(){return /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)&&/^sb_publishable_[A-Za-z0-9_-]+$/.test(key);}
@@ -12,10 +24,16 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
     try{r=await fetcher(base+path,{method,headers:{apikey:key,...(token?{Authorization:`Bearer ${token}`} : {}),...(body===undefined?{}:{'Content-Type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store',signal:AbortSignal.timeout(20000)});}
     catch{throw Error('Connessione al backend non disponibile. Riprova quando sei online.');}
     const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{throw Error('Risposta del backend non valida.');}
-    if(!r.ok){const e=Error(r.status===401?'Sessione scaduta o credenziali errate. Accedi nuovamente.':r.status===403?'Accesso non autorizzato.':`Richiesta al backend non riuscita (${r.status}).`);e.status=r.status;throw e;}
+    if(!r.ok){
+      const messages={invalid_credentials:'Username o password non validi.',email_not_confirmed:'Account non ancora confermato dall’amministratore.',weak_password:'Password non conforme alle impostazioni di sicurezza.',same_password:'Scegli una password diversa dalla precedente.',reauthentication_needed:'Accedi di nuovo prima di cambiare password.',reauthentication_not_valid:'Verifica di sicurezza non riuscita.',over_request_rate_limit:'Troppi tentativi. Riprova più tardi.',over_email_send_rate_limit:'Troppi tentativi. Riprova più tardi.'};
+      const code=data?.code||data?.error_code;
+      const msg=Object.hasOwn(messages,code)?messages[code]:r.status===429?'Troppi tentativi. Riprova più tardi.':r.status===401?'Sessione scaduta o credenziali errate. Accedi nuovamente.':r.status===403?'Accesso non autorizzato.':`Richiesta al backend non riuscita (${r.status}).`;
+      const e=Error(msg);e.status=r.status;throw e;
+    }
     return data;
   }
-  async function accedi(email,password){
+  async function accedi(username,password){
+    const email=emailAccount(username);
     const auth=await richiesta('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
     if(!auth?.access_token||!auth?.refresh_token||!auth?.user?.id)throw Error('Sessione non valida.');
     const uid=auth.user.id;
@@ -44,6 +62,12 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
       }
     };
     const storage=creaStorage(p,provider,preferenze);
+    storage.cambiaPassword=async(attuale,nuova)=>{
+      verificaNuovaPassword(nuova);
+      if(!attuale||attuale===nuova)throw Error('Inserisci la password attuale e una nuova password diversa.');
+      // Supabase verifica la password attuale; nessun dato sensibile viene salvato dal client.
+      await richiesta('/auth/v1/user',{method:'PUT',token:await token(),body:{password:nuova,current_password:attuale}});
+    };
     storage.logout=async()=>{try{await richiesta('/auth/v1/logout?scope=local',{method:'POST',token:await token()});}finally{chiusa=true;session=null;}};
     return {profilo:p,storage};
   }

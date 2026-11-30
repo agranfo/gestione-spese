@@ -1,27 +1,25 @@
-# Spese di coppia v2.0 — Supabase
-PWA statica, JavaScript puro, nessuna dipendenza runtime. Due account privati, due saldi separati, periodi Andrea 10–9 e Giulia mese civile. Il database PostgreSQL conserva uno snapshot JSON v3 per utente, con revisione per evitare sovrascritture concorrenti. Il backend non è ancora configurato: completare i passaggi seguenti prima di pubblicare.
+# Spese di coppia v2.1 – account personali
 
-## Configurazione (una sola volta)
-1. Esportare un backup JSON per ciascun profilo dalla versione precedente; se esistono dati diversi su più browser, riconciliarli prima di importare. Non caricare i backup su GitHub.
-2. Creare un progetto su https://supabase.com/dashboard (regione UE consigliata). Usare una password DB robusta e conservarla privatamente.
-3. In SQL Editor, eseguire il contenuto di `supabase/schema.sql` una sola volta.
-4. Authentication > Users > Add user: creare Andrea e Giulia con email reali distinte e password robuste; confermare gli account come amministratore. Disabilitare le registrazioni pubbliche nelle impostazioni Auth. Non disabilitare l'accesso email/password.
-5. In SQL Editor, eseguire `supabase/associa-utenti.sql` sostituendo EMAIL_ANDREA ed EMAIL_GIULIA direttamente nella dashboard. Non salvare le email reali nel repository. La corrispondenza viene stabilita dal database, non dal frontend.
-6. Copiare Project URL e chiave `sb_publishable_...` da Connect o Settings > API Keys in `js/supabase-config.js`. NON utilizzare password DB, secret key, service_role o access token personale nel codice. La publishable key è pubblica per definizione.
-7. Pubblicare su GitHub Pages come prima. Incrementare la versione della cache per ogni successivo cambiamento dei file pubblicati, incluse le configurazioni.
-8. Accedere a ciascun account, importare il rispettivo backup JSON una sola volta, dopo aver verificato che il profilo sia quello giusto. L'importazione sostituisce i dati server, non li fonde. Verificare su PC e telefono prima di rimuovere eventuali archivi locali.
+Aggiornamento per il progetto v2.0 già configurato. Mantiene i saldi, i periodi, lo storico e le autorizzazioni RLS. Il login usa username senza distinguere maiuscole e minuscole e password dedicate all'app, gestite da Supabase Auth. Nessuna password nel codice o nelle query SQL.
 
-## Uso e limiti
-- Login con email/password, account creati dall'amministratore. I token rimangono in memoria e il login si ripete dopo una ricarica. Le credenziali locali v1.4 non diventano automaticamente account online.
-- RLS e grant limitano ogni utente alla propria riga e alle colonne dati/revisione. Il profilo non è modificabile dal client. La validazione finanziaria resta nel client; la tabella controlla schema/profilo dello snapshot, non ogni movimento.
-- Connessione richiesta per login e salvataggi. La shell PWA si apre offline, ma non offre ancora login o scritture offline. I dati già aperti rimangono leggibili in memoria. I salvataggi non confermati non devono essere considerati sincronizzati. Il tasto Aggiorna dati e il ritorno in primo piano rileggono lo snapshot; se una revisione è cambiata, la scrittura è rifiutata. Non c'è merge automatico né sincronizzazione in background.
-- I vecchi dati del browser non vengono cancellati né caricati automaticamente. I backup JSON restano in chiaro; Supabase contiene lo snapshot leggibile dal gestore del progetto. Non è cifratura end-to-end. Nessuna password nel database applicativo; le gestisce Supabase Auth.
-- `js/backend.js`: adattatore REST e gestione sessione; `js/storage.js`: validazione, backup e compatibilità v1.4; `js/supabase-config.js`: URL e chiave pubblica; `supabase/`: script SQL; `sw.js`: cache solo per asset statici, non API.
-- Test: `node tests/test.mjs`, `node tests/login.test.mjs` (compatibilità vecchio archivio), `node tests/backend.test.mjs` (API simulata). RLS, autentificazione e deploy reali richiedono un progetto configurato.
+## Aggiornamento di un progetto v2.0
+1. Conservare i backup JSON dei due profili e non cancellare i dati locali delle versioni precedenti.
+2. In Supabase > Authentication > Users > Add user > Create user, creare due nuovi utenti confermati con gli alias `agranfo@spese-coppia.example.com` e `giulia@spese-coppia.example.com`. Scegliere password iniziali distinte e robuste, da comunicare privatamente. Sono indirizzi segnaposto non recapitabili, non credenziali amministrative. Lasciare le registrazioni pubbliche disabilitate; il provider email/password deve restare attivo.
+3. Nel SQL Editor eseguire `supabase/migrazione-v2.1.sql` (non rieseguire schema.sql o associa-utenti.sql). La transazione aggiorna soltanto user_id delle due righe esistenti; dati e revisioni non sono modificati. Verificare che le due associazioni siano corrette. Se manca una riga, un account non è confermato o le associazioni sono incrociate, la transazione fallisce senza modificare i bilanci. Non cancellare i vecchi utenti prima del collaudo.
+4. Nelle impostazioni di sicurezza Auth, abilitare Require current password when changing password, se disponibile. Per gli alias non recapitabili non usare recupero o verifica via email; se è attiva la richiesta di ri-autenticazione per sessioni non recenti, uscire e rientrare prima del cambio password.
+5. Estrarre il pacchetto nella cartella del repository. Il file `js/supabase-config.js` non è incluso intenzionalmente: mantenere quello già configurato. Il file `js/supabase-config.example.js` è solo un modello, non utilizzato a runtime. Se manca la configurazione reale, copiarvi il modello e inserire URL e publishable key (mai sb_secret, service_role o password).
+6. git status, git add ., git commit, git push. Verificare il deployment; usare il pulsante Aggiorna della PWA o una nuova sessione in incognito, senza cancellare i dati locali.
+7. Accedere come Agranfo e Giulia con le password iniziali; in Backup > Account personale > Cambia password ciascuno sceglie la propria password. Dopo il cambio rientrare con la nuova password. Verificare entrambi i profili anche da telefono, i saldi e la sincronizzazione.
+
+## Limiti
+- Non è una registrazione pubblica: gli username sono due alias predefiniti. Le password sono individuali, modificabili dall'app, e gli account sono distinti da quelli di amministrazione Supabase e PostgreSQL. Non sincronizza credenziali o dati locali v1.4 automaticamente; importare un backup solo se necessario, perché sostituisce i dati server.
+- Gli alias non sono caselle email reali. Se si dimentica la password, occorre un reset amministrativo tramite Supabase Auth Admin, senza cambiare l'ID utente. Non inviare email agli alias. L'amministratore del progetto mantiene il controllo del backend e può accedere ai dati; non è cifratura end-to-end.
+- L'accesso e le scritture richiedono Internet. La sessione vive in memoria e il login si ripete dopo una ricarica. Le API non vengono memorizzate nella cache PWA. La revisione impedisce sovrascritture concorrenti; non esiste merge automatico.
+- I test automatici coprono la logica finanziaria, l'archivio locale precedente, il backend REST simulato, il cambio password e l'isolamento nel simulatore. Autenticazione reale, RLS e collaudo browser/dispositivi sono da verificare sul progetto dell'utente.
 
 ## Documentazione
 - https://supabase.com/docs/guides/auth/passwords
+- https://supabase.com/docs/guides/auth/password-security
+- https://supabase.com/docs/reference/javascript/auth-admin-createuser
 - https://supabase.com/docs/guides/database/postgres/row-level-security
 - https://supabase.com/docs/guides/getting-started/api-keys
-- https://supabase.com/docs/guides/api
-- https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
