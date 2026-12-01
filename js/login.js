@@ -1,14 +1,30 @@
 import {creaBackend} from './backend.js';
 import {avviaApp} from './app.js';
 const backend=creaBackend(), root=document.querySelector('#app');
-root.innerHTML=`<main class="login-shell"><div class="logo">€</div><h1>Spese di coppia</h1><p>Il tuo bilancio, su tutti i dispositivi.</p><section class="panel login-panel"><h2>Accedi al tuo conto</h2><form id="auth-form"><label class="field"><span>Username</span><input id="username" type="text" autocomplete="username" required maxlength="40" autocapitalize="none" spellcheck="false" placeholder="Il tuo username"></label><label class="field"><span>Password</span><input id="password" type="password" autocomplete="current-password" required placeholder="La tua password"></label><label class="show-password"><input id="mostra" type="checkbox"> Mostra password</label><p class="error" id="auth-error" role="alert" aria-live="polite"></p><button class="primary login-submit" type="submit" id="auth-submit">Accedi</button></form></section><p class="footnote">🔒 Account personali. Usa le credenziali di Spese di coppia, non quelle del database. Internet necessario per accesso e salvataggio.</p></main>`;
-const $=s=>document.querySelector(s);
-if(!backend.configurato()){$('#auth-error').textContent='Backend non configurato: completa js/supabase-config.js.';$('#auth-submit').disabled=true;}
-$('#mostra').addEventListener('change',ev=>{$('#password').type=ev.target.checked?'text':'password';});
-let busy=false;
-$('#auth-form').addEventListener('submit',async ev=>{
-  ev.preventDefault();if(busy)return;busy=true;const submit=$('#auth-submit'), errore=$('#auth-error');submit.disabled=true;submit.textContent='Verifica in corso…';errore.textContent='';
-  try{const sessione=await backend.accedi($('#username').value.trim(),$('#password').value);$('#auth-form').reset();await avviaApp(sessione.profilo,sessione.storage);}
-  catch(err){if(errore.isConnected)errore.textContent=err.message;else{root.textContent='Impossibile avviare il profilo. '+err.message;const b=document.createElement('button');b.textContent='Torna al login';b.onclick=()=>location.reload();root.append(b);}}
-  finally{busy=false;submit.disabled=false;submit.textContent='Accedi';}
-});
+const $=s=>root.querySelector(s);
+let fase='login', email='', sessione=null, busy=false, prossimoInvio=0;
+const field=(label,html)=>`<label class="field"><span>${label}</span>${html}</label>`;
+const password=(id,auto)=>`<input id="${id}" type="password" autocomplete="${auto}" required maxlength="72" placeholder="Password">`;
+function mostra(){
+  const login=fase==='login', verifica=fase==='codice', scegli=fase==='password';
+  let fields=login?field('Username','<input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="40">')+field('Password',password('password','current-password')):verifica?'<p>Incolla il codice ricevuto nella tua casella email (controlla anche lo spam).</p>'+field('Codice di verifica','<input id="codice" inputmode="numeric" autocomplete="one-time-code" required placeholder="000000" maxlength="20">') : scegli?'<p>Email verificata. Imposta la password dedicata a Spese di coppia.</p>'+field('Username','<input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="40">')+field('Nuova password',password('password','new-password'))+field('Conferma password',password('conferma','new-password'))+'<p class="footnote">Almeno 10 caratteri, massimo 72 byte UTF-8. Non riutilizzare password di altri servizi.</p>':field('Email autorizzata','<input id="email" type="email" autocomplete="email" required maxlength="254">');
+  root.innerHTML=`<main class="login-shell"><div class="logo">€</div><h1>Spese di coppia</h1><p>Il tuo bilancio, su tutti i dispositivi.</p><section class="panel login-panel"><h2>${login?'Accedi al tuo conto':verifica?'Verifica email':scegli?'Configura il tuo account':'Primo accesso / Recupero password'}</h2><form id="auth-form">${fields}${login||scegli?'<label class="show-password"><input id="mostra" type="checkbox"> Mostra password</label>':''}<p class="error" id="auth-error" role="alert" aria-live="polite"></p><button class="primary login-submit" type="submit" id="auth-submit">${login?'Accedi':verifica?'Verifica codice':scegli?'Salva password':'Invia codice via email'}</button></form>${verifica?'<button type="button" class="link-btn login-switch" id="reinvia">Invia di nuovo il codice</button>':''}<button type="button" class="link-btn login-switch" id="cambia">${login?'Primo accesso / Password dimenticata':'Torna al login'}</button></section><p class="footnote">🔒 Account personali. Internet necessario per accesso e salvataggio.</p></main>`;
+  if(scegli&&sessione.username){$('#username').value=sessione.username;$('#username').readOnly=true;}
+  if(fase==='email')$('#email').value=email;
+  if(!backend.configurato()){$('#auth-error').textContent='Backend non configurato.';$('#auth-submit').disabled=true;}
+  $('#mostra')?.addEventListener('change',ev=>{for(const i of root.querySelectorAll('#password,#conferma'))i.type=ev.target.checked?'text':'password';});
+  $('#cambia').onclick=async()=>{if(busy)return;if(sessione){await sessione.annulla();sessione=null;}fase=login?'email':'login';mostra();};
+  $('#reinvia')?.addEventListener('click',async()=>{if(busy)return;if(Date.now()<prossimoInvio){$('#auth-error').textContent='Attendi '+Math.ceil((prossimoInvio-Date.now())/1000)+' secondi.';return;}busy=true;try{await backend.inviaCodice(email);prossimoInvio=Date.now()+60000;$('#auth-error').textContent='Se autorizzato, riceverai un nuovo codice.';}catch(e){$('#auth-error').textContent=e.message;}finally{busy=false;}});
+  $('#auth-form').onsubmit=async ev=>{
+    ev.preventDefault();if(busy)return;busy=true;const submit=$('#auth-submit'), errore=$('#auth-error');submit.disabled=true;errore.textContent='';
+    try{
+      if(login){const s=await backend.accedi($('#username').value,$('#password').value);$('#auth-form').reset();await avviaApp(s.profilo,s.storage);return;}
+      if(fase==='email'){email=$('#email').value.trim();if(Date.now()<prossimoInvio)throw Error('Attendi prima di richiedere un altro codice.');await backend.inviaCodice(email);prossimoInvio=Date.now()+60000;fase='codice';mostra();return;}
+      if(verifica){sessione=await backend.verificaCodice(email,$('#codice').value);fase='password';mostra();return;}
+      if($('#password').value!==$('#conferma').value)throw Error('Le password non coincidono.');
+      const nome=await sessione.imposta($('#username').value,$('#password').value);sessione=null;fase='login';mostra();$('#username').value=nome;$('#auth-error').textContent='Password impostata. Accedi con le nuove credenziali.';
+    }catch(err){if(errore.isConnected)errore.textContent=err.message;else{root.textContent='Impossibile avviare il profilo. '+err.message;const b=document.createElement('button');b.textContent='Torna al login';b.onclick=()=>location.reload();root.append(b);}}
+    finally{busy=false;submit.disabled=false;}
+  };
+}
+mostra();

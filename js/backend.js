@@ -3,13 +3,16 @@ import { SUPABASE_URL, SUPABASE_KEY } from './supabase-config.js';
 import { PROFILI } from './config.js';
 import { creaStorage, valida } from './storage.js';
 
-// Gli alias sono pubblici e non corrispondono a caselle email reali.
-// La scelta del profilo effettivo è sempre effettuata dalla riga protetta da RLS.
-const ACCOUNT = Object.freeze({agranfo:'agranfo@spese-coppia.example.com',giulia:'giulia@spese-coppia.example.com'});
-export function emailAccount(username){
+// Il nome utente è un alias privato associato al bilancio nel database.
+export function normalizzaUsername(username){
   const u=String(username).trim().toLowerCase();
-  if(!Object.hasOwn(ACCOUNT,u))throw Error('Username o password non validi.');
-  return ACCOUNT[u];
+  if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(u))throw Error('Username: da 3 a 40 caratteri, lettere, numeri, punti, trattini o underscore.');
+  return u;
+}
+export function normalizzaCodice(value){
+  const code=String(value).replace(/\s/g,'');
+  if(!/^\d{6}$/.test(code))throw Error('Inserisci il codice di 6 cifre ricevuto via email.');
+  return code;
 }
 export function verificaNuovaPassword(password){
   if(typeof password!=='string'||[...password].length<10||new TextEncoder().encode(password).length>72)
@@ -25,16 +28,15 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
     catch{throw Error('Connessione al backend non disponibile. Riprova quando sei online.');}
     const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{throw Error('Risposta del backend non valida.');}
     if(!r.ok){
-      const messages={invalid_credentials:'Username o password non validi.',email_not_confirmed:'Account non ancora confermato dall’amministratore.',weak_password:'Password non conforme alle impostazioni di sicurezza.',same_password:'Scegli una password diversa dalla precedente.',reauthentication_needed:'Accedi di nuovo prima di cambiare password.',reauthentication_not_valid:'Verifica di sicurezza non riuscita.',over_request_rate_limit:'Troppi tentativi. Riprova più tardi.',over_email_send_rate_limit:'Troppi tentativi. Riprova più tardi.'};
-      const code=data?.code||data?.error_code;
-      const msg=Object.hasOwn(messages,code)?messages[code]:r.status===429?'Troppi tentativi. Riprova più tardi.':r.status===401?'Sessione scaduta o credenziali errate. Accedi nuovamente.':r.status===403?'Accesso non autorizzato.':`Richiesta al backend non riuscita (${r.status}).`;
-      const e=Error(msg);e.status=r.status;throw e;
+      const messages={backend_not_configured:'Servizio di login non configurato. Contatta l’amministratore.',backend_unavailable:'Servizio di login temporaneamente non disponibile.',otp_expired:'Codice scaduto o non valido. Richiedine uno nuovo.',validation_failed:'Controlla i dati inseriti.',username_taken:'Username già utilizzato. Scegline un altro.',invalid_credentials:'Username o password non validi.',email_not_confirmed:'Account non ancora confermato dall’amministratore.',weak_password:'Password non conforme alle impostazioni di sicurezza.',same_password:'Scegli una password diversa dalla precedente.',reauthentication_needed:'Accedi di nuovo prima di cambiare password.',reauthentication_not_valid:'Verifica di sicurezza non riuscita.',over_request_rate_limit:'Troppi tentativi. Riprova più tardi.',over_email_send_rate_limit:'Troppi tentativi. Riprova più tardi.'};
+      const code=data?.error_code||data?.code;
+      const msg=data?.message==='username_gia_impostato'?'Username già impostato. Ripeti il recupero per visualizzarlo.':data?.message==='username_taken'?'Username già utilizzato. Scegline un altro.':Object.hasOwn(messages,code)?messages[code]:r.status===429?'Troppi tentativi. Riprova più tardi.':r.status===401?'Sessione scaduta o credenziali errate. Accedi nuovamente.':r.status===403?'Accesso non autorizzato.':`Richiesta al backend non riuscita (${r.status}).`;
+      const e=Error(msg);e.status=r.status;e.code=code;throw e;
     }
     return data;
   }
   async function accedi(username,password){
-    const email=emailAccount(username);
-    const auth=await richiesta('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
+    const auth=await richiesta('/functions/v1/login-username',{method:'POST',body:{username:normalizzaUsername(username),password}});
     if(!auth?.access_token||!auth?.refresh_token||!auth?.user?.id)throw Error('Sessione non valida.');
     const uid=auth.user.id;
     let session=auth, scade=Date.now()+1000*(auth.expires_in||3600), refreshInCorso=null, chiusa=false;
@@ -71,5 +73,30 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
     storage.logout=async()=>{try{await richiesta('/auth/v1/logout?scope=local',{method:'POST',token:await token()});}finally{chiusa=true;session=null;}};
     return {profilo:p,storage};
   }
-  return {accedi,configurato};
+  // L'OTP di recupero è emesso e verificato da Supabase Auth. Non crea utenti.
+  async function inviaCodice(email){
+    email=String(email).trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)throw Error('Inserisci un indirizzo email valido.');
+    await richiesta('/auth/v1/recover',{method:'POST',body:{email}});
+  }
+  async function verificaCodice(email,codice){
+    const auth=await richiesta('/auth/v1/verify',{method:'POST',body:{email:String(email).trim().toLowerCase(),token:normalizzaCodice(codice),type:'recovery'}});
+    if(!auth?.access_token||!auth?.user?.id)throw Error('Sessione di verifica non valida.');
+    const token=auth.access_token;
+    const rows=await richiesta('/rest/v1/bilanci?user_id=eq.'+encodeURIComponent(auth.user.id)+'&select=profilo,username',{token});
+    if(!Array.isArray(rows)||rows.length!==1||!PROFILI[rows[0].profilo])throw Error('Email non associata a un profilo autorizzato.');
+    const profilo=PROFILI[rows[0].profilo], username=rows[0].username;
+    let chiusa=false;
+    async function termina(){if(chiusa)return;chiusa=true;try{await richiesta('/auth/v1/logout?scope=local',{method:'POST',token});}catch{}}
+    return {profilo,username,annulla:termina,async imposta(nome,password){
+      if(chiusa)throw Error('Verifica terminata. Richiedi un nuovo codice.');
+      verificaNuovaPassword(password);
+      const u=username||normalizzaUsername(nome);
+      // Riserva l'alias prima del cambio password; l'RPC non può cambiare altri profili.
+      if(!username)await richiesta('/rest/v1/rpc/imposta_username',{method:'POST',token,body:{nuovo:u}});
+      await richiesta('/auth/v1/user',{method:'PUT',token,body:{password}});
+      await termina();return u;
+    }};
+  }
+  return {accedi,configurato,inviaCodice,verificaCodice};
 }
