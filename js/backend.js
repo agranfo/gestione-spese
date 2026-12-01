@@ -1,6 +1,6 @@
 // Adattatore REST: token solo in memoria, niente SDK o segreti amministrativi.
 import { SUPABASE_URL, SUPABASE_KEY } from './supabase-config.js';
-import { PROFILI } from './config.js';
+import { profiloServer } from './config.js';
 import { creaStorage, valida } from './storage.js';
 
 // Il nome utente è un alias privato associato al bilancio nel database.
@@ -51,8 +51,8 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
       return refreshInCorso;
     }
     const endpoint='/rest/v1/bilanci?user_id=eq.'+encodeURIComponent(uid);
-    async function leggi(){const rows=await richiesta(endpoint+'&select=profilo,dati,revisione',{token:await token()});if(!Array.isArray(rows)||rows.length!==1)throw Error('Account non associato a un profilo. Contatta l’amministratore.');return rows[0];}
-    const prima=await leggi(), p=PROFILI[prima.profilo];
+    async function leggi(){const rows=await richiesta(endpoint+'&select=profilo,dati,revisione,username,giorno_inizio',{token:await token()});if(!Array.isArray(rows)||rows.length!==1)throw Error('Account non associato a un profilo. Contatta l’amministratore.');return rows[0];}
+    const prima=await leggi(), p=profiloServer(prima,uid);
     if(!p)throw Error('Profilo non valido.');
     let revisione=prima.revisione, iniziale=prima;
     const provider={
@@ -73,27 +73,37 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
     storage.logout=async()=>{try{await richiesta('/auth/v1/logout?scope=local',{method:'POST',token:await token()});}finally{chiusa=true;session=null;}};
     return {profilo:p,storage};
   }
-  // L'OTP di recupero è emesso e verificato da Supabase Auth. Non crea utenti.
-  async function inviaCodice(email){
+  // Registrazione OTP e recupero sono gestiti da Supabase Auth.
+  async function inviaCodice(email, registrazione=false){
     email=String(email).trim().toLowerCase();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)throw Error('Inserisci un indirizzo email valido.');
-    await richiesta('/auth/v1/recover',{method:'POST',body:{email}});
+    await richiesta(registrazione?'/auth/v1/otp':'/auth/v1/recover',{method:'POST',body:registrazione?{email,create_user:true}:{email}});
   }
-  async function verificaCodice(email,codice){
-    const auth=await richiesta('/auth/v1/verify',{method:'POST',body:{email:String(email).trim().toLowerCase(),token:normalizzaCodice(codice),type:'recovery'}});
+  async function verificaCodice(email,codice,registrazione=false){
+    const auth=await richiesta('/auth/v1/verify',{method:'POST',body:{email:String(email).trim().toLowerCase(),token:normalizzaCodice(codice),type:registrazione?'email':'recovery'}});
     if(!auth?.access_token||!auth?.user?.id)throw Error('Sessione di verifica non valida.');
     const token=auth.access_token;
-    const rows=await richiesta('/rest/v1/bilanci?user_id=eq.'+encodeURIComponent(auth.user.id)+'&select=profilo,username',{token});
-    if(!Array.isArray(rows)||rows.length!==1||!PROFILI[rows[0].profilo])throw Error('Email non associata a un profilo autorizzato.');
-    const profilo=PROFILI[rows[0].profilo], username=rows[0].username;
+    const endpoint='/rest/v1/bilanci?user_id=eq.'+encodeURIComponent(auth.user.id)+'&select=profilo,username,giorno_inizio';
+    let rows=await richiesta(endpoint,{token});
+    if(Array.isArray(rows)&&rows.length===0){
+      await richiesta('/rest/v1/rpc/crea_profilo_personale',{method:'POST',token,body:{}});
+      rows=await richiesta(endpoint,{token});
+    }
+    const profilo=Array.isArray(rows)&&rows.length===1?profiloServer(rows[0],auth.user.id):null;
+    if(!profilo)throw Error('Profilo non disponibile. Contatta l’amministratore.');
+    const username=rows[0].username;
+    const scegliPeriodo=!username&&profilo.id===auth.user.id;
     let chiusa=false;
     async function termina(){if(chiusa)return;chiusa=true;try{await richiesta('/auth/v1/logout?scope=local',{method:'POST',token});}catch{}}
-    return {profilo,username,annulla:termina,async imposta(nome,password){
+    return {profilo,username,scegliPeriodo,annulla:termina,async imposta(nome,password,giorno=profilo.giornoInizio){
       if(chiusa)throw Error('Verifica terminata. Richiedi un nuovo codice.');
       verificaNuovaPassword(password);
       const u=username||normalizzaUsername(nome);
       // Riserva l'alias prima del cambio password; l'RPC non può cambiare altri profili.
-      if(!username)await richiesta('/rest/v1/rpc/imposta_username',{method:'POST',token,body:{nuovo:u}});
+      if(!username){
+        if(!Number.isInteger(giorno)||giorno<1||giorno>28)throw Error('Scegli un giorno da 1 a 28.');
+        await richiesta('/rest/v1/rpc/configura_profilo_personale',{method:'POST',token,body:{nuovo:u,giorno}});
+      }
       await richiesta('/auth/v1/user',{method:'PUT',token,body:{password}});
       await termina();return u;
     }};

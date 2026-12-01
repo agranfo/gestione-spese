@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import {creaBackend,normalizzaUsername,normalizzaCodice,verificaNuovaPassword} from '../js/backend.js';
-const ids={a:'00000000-0000-4000-8000-000000000001',g:'00000000-0000-4000-8000-000000000002'};
+const ids={a:'00000000-0000-4000-8000-000000000001',g:'00000000-0000-4000-8000-000000000002',n:'00000000-0000-4000-8000-000000000003',m:'00000000-0000-4000-8000-000000000004'};
 const rows={a:{profilo:'andrea',username:null,dati:null,revisione:0},g:{profilo:'giulia',username:null,dati:null,revisione:0}};
 const passwords={a:'test-password',g:'test-password-2'};
 const emails={'a@test.example':'a','g@test.example':'g'};
-const requested=new Set();
+const requested=new Map();
+const verified=new Set();
+const newEmailIds={'n@test.example':'n','m@test.example':'m'};
 const reply=(d,status=200)=>new Response(d===null?null:JSON.stringify(d),{status});
 async function fetcher(url,opt){
   const u=new URL(url), body=opt.body?JSON.parse(opt.body):null;
-  if(u.pathname==='/auth/v1/recover'){if(emails[body.email])requested.add(body.email);return reply({});}
+  if(u.pathname==='/auth/v1/recover'){if(emails[body.email])requested.set(body.email,'recovery');return reply({});}
+  if(u.pathname==='/auth/v1/otp'){assert.equal(body.create_user,true);if(newEmailIds[body.email])emails[body.email]=newEmailIds[body.email];if(emails[body.email])requested.set(body.email,'email');return reply({});}
   if(u.pathname==='/auth/v1/verify'){
-    const who=emails[body.email];if(body.type!=='recovery'||body.token!=='123456'||!requested.has(body.email))return reply({error_code:'otp_expired'},403);
-    requested.delete(body.email);return reply({access_token:'otp-'+who,refresh_token:who,user:{id:ids[who]},expires_in:3600});
+    const who=emails[body.email];if(body.type!==requested.get(body.email)||body.token!=='123456'||!requested.has(body.email))return reply({error_code:'otp_expired'},403);
+    requested.delete(body.email);verified.add(who);return reply({access_token:'otp-'+who,refresh_token:who,user:{id:ids[who]},expires_in:3600});
   }
   if(u.pathname==='/functions/v1/login-username'){
     const who=Object.keys(rows).find(k=>rows[k].username===body.username);
@@ -25,7 +28,8 @@ async function fetcher(url,opt){
   }
   if(u.pathname==='/auth/v1/logout')return reply(null,204);
   const bearer=opt.headers.Authorization?.slice(7),who=bearer?.replace(/^otp-/,'') ,r=rows[who];
-  if(u.pathname==='/rest/v1/rpc/imposta_username'){if(!r)return reply({},403);if(Object.values(rows).some(x=>x!==r&&x.username===body.nuovo))return reply({message:'username_taken'},400);if(r.username&&r.username!==body.nuovo)return reply({message:'username_gia_impostato'},400);r.username=body.nuovo;return reply(r.username);}
+  if(u.pathname==='/rest/v1/rpc/crea_profilo_personale'){if(!verified.has(who))return reply({},403);rows[who]??={profilo:ids[who],username:null,dati:null,revisione:0,giorno_inizio:1};return reply(null);}
+  if(u.pathname==='/rest/v1/rpc/configura_profilo_personale'){if(!r)return reply({},403);if(Object.values(rows).some(x=>x!==r&&x.username===body.nuovo))return reply({message:'username_taken'},400);if(r.username&&r.username!==body.nuovo)return reply({message:'username_gia_impostato'},400);if(!r.username&&r.profilo===ids[who]&&r.dati===null)r.giorno_inizio=body.giorno;r.username=body.nuovo;return reply(r.username);}
   if(u.pathname==='/auth/v1/user'){
     assert.equal(opt.method,'PUT');
     if(!r||(!bearer.startsWith('otp-')&&body.current_password!==passwords[who]))return reply({error_code:'invalid_credentials'},400);
@@ -63,4 +67,22 @@ await A.storage.logout();await assert.rejects(()=>A.storage.carica(),/Sessione c
 await assert.rejects(()=>b.accedi('Agranfo','test-password'));
 const A3=await b.accedi('Agranfo','nuova-password');assert.equal((await A3.storage.carica()).risparmiIniziali,30000);
 assert.equal((await (await b.accedi('Giulia','test-password-2')).storage.carica()).principaleIniziale,0);
+// Nuovi utenti: profilo univoco dopo OTP, giorno personalizzato, nessun accesso ai bilanci storici.
+await b.inviaCodice('n@test.example',true);
+await assert.rejects(()=>b.verificaCodice('n@test.example','000000',true));
+assert.equal(rows.n,undefined);
+const N=await b.verificaCodice('n@test.example','123456',true);
+assert.equal(N.profilo.id,ids.n);assert(N.scegliPeriodo);
+await assert.rejects(()=>N.imposta('Agranfo','nuova-pass-123',15),/Username già utilizzato/);
+await assert.rejects(()=>N.imposta('nuovo','nuova-pass-123',31),/giorno/);
+await N.imposta('nuovo','nuova-pass-123',15);
+const NS=await b.accedi('nuovo','nuova-pass-123');assert.equal(NS.profilo.giornoInizio,15);assert.equal(NS.profilo.nome,'nuovo');
+const nd=await NS.storage.carica();assert.equal(nd.principaleIniziale,0);assert.equal(nd.profilo,ids.n);
+nd.principaleIniziale=77000;await NS.storage.salva(nd);
+await b.inviaCodice('m@test.example',true);const M=await b.verificaCodice('m@test.example','123456',true);await M.imposta('altro','altra-pass-123',1);
+const MS=await b.accedi('altro','altra-pass-123');assert.equal((await MS.storage.carica()).principaleIniziale,0);await assert.rejects(()=>MS.storage.leggiBackup(JSON.stringify(nd)));
+assert.equal((await (await b.accedi('nuovo','nuova-pass-123')).storage.carica()).principaleIniziale,77000);
+await b.inviaCodice('n@test.example');const NR=await b.verificaCodice('n@test.example','123456');assert(!NR.scegliPeriodo);await NR.imposta('altro','nuova-pass-456',1);assert.equal((await b.accedi('nuovo','nuova-pass-456')).profilo.giornoInizio,15);
+assert.equal((await (await b.accedi('Agranfo','nuova-password')).storage.carica()).risparmiIniziali,30000);
+console.log('OK: registrazione pubblica simulata, OTP, nuovi profili distinti, periodo, backup e recupero.');
 console.log('OK: REST simulata, OTP, recupero, alias, login, rifiuto password, cambio password, saldi condivisi, conflitti, logout, backup separati. RLS reale da verificare su Supabase.');

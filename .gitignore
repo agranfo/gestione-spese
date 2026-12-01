@@ -11,3 +11,6 @@ Thumbs.db
 .env
 .env.*
 supabase/.temp/
+
+# Backup di qualsiasi account nuovo o storico
+spese-*.json
