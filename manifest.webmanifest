@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Spese di coppia",
-  "short_name": "Spese coppia",
+  "name": "Gestione spese personali",
+  "short_name": "Spese personali",
   "lang": "it",
   "start_url": "./",
   "scope": "./",
