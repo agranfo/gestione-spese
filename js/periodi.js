@@ -47,3 +47,14 @@ export function centesimi(s) {
   return n;
 }
 export const euro = n => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(n/100);
+
+// Selettori collegati: un periodo mensile termina il giorno prima del successivo.
+export function opzioniPeriodo(selezionato, fine=false) {
+  return Array.from({length:28},(_,i)=>`<option value="${i+1}"${i+1===selezionato?' selected':''}>${fine?(i===0?'Ultimo giorno del mese':`${i} del mese successivo`):`${i+1} del mese`}</option>`).join('');
+}
+export function collegaPeriodo(inizio,fine,preview){
+  const mostra=()=>{fine.value=inizio.value;const g=Number(inizio.value);preview.textContent=g?etichettaPeriodo(chiavePeriodo(dataISO(),g),g):'Seleziona il giorno di inizio.';};
+  inizio.addEventListener('change',mostra);
+  fine.addEventListener('change',()=>{inizio.value=fine.value;mostra();});
+  mostra();
+}

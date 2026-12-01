@@ -1,10 +1,10 @@
 import {CATEGORIE,GIORNI_BACKUP} from './config.js';
-import {dataISO,leggiData,chiavePeriodo,spostaPeriodo,intervallo,etichettaPeriodo,formatoData,centesimi,euro} from './periodi.js';
+import {dataISO,leggiData,chiavePeriodo,spostaPeriodo,intervallo,etichettaPeriodo,formatoData,centesimi,euro,opzioniPeriodo,collegaPeriodo} from './periodi.js';
 import {riepilogo,periodiStorico,impostaVersione,contoRisparmi,saldiConti} from './modello.js';
 
 // Avvio consentito solo dopo autenticazione e associazione server del profilo.
 export async function avviaApp(p, storage) {
-const g=p.giornoInizio;
+let g=p.giornoInizio;
 const $=s=>document.querySelector(s);
 // Tutti i testi inseriti dall'utente vengono escapati prima di usare innerHTML.
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,6 +13,7 @@ const id=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(36).
 const copia=d=>JSON.parse(JSON.stringify(d));
 let dati, k=chiavePeriodo(dataISO(),g), vista='periodo', busy=false, handler;
 const corrente=()=>chiavePeriodo(dataISO(),g);
+function sincronizzaPeriodo(){if(g!==p.giornoInizio){g=p.giornoInizio;k=corrente();}}
 const root=$('#app');
 document.title=`Gestione spese personali – ${p.nome}`;
 // Una pagina ripristinata dalla back-forward cache deve richiedere nuovamente la password.
@@ -72,6 +73,7 @@ function render(){
   <div class="account savings"><span>🐷 Conto risparmi</span><strong>${euro(conti.risparmi)}</strong>${button('risparmi','Apri conto','small')}</div>
   </section><p class="footnote account-note">Saldi dei conti al ${formatoData(dataISO())}, indipendenti dal periodo selezionato.</p>
   <section class="period-nav"><button class="icon-btn arrow" data-act="prev" aria-label="Periodo precedente">‹</button><div><span class="eyebrow">${prev?'PERIODO ATTUALE':'PERIODO SELEZIONATO'}</span><h2>${etichettaPeriodo(k,g)}</h2>${!prev?button('oggi','Torna al periodo attuale','link-btn'):''}</div><button class="icon-btn arrow" data-act="next" aria-label="Periodo successivo">›</button></section>
+  <div class="period-settings">${button('cambia-periodo','📅 Modifica periodo di monitoraggio','secondary')}</div>
   <section class="balance"><div class="balance-label">Saldo netto del periodo</div><div class="balance-value ${r.saldo<0?'negative':''}">${euro(r.saldo)}</div><div class="forecast">Dopo le spese fisse ancora da pagare <strong>${euro(r.previsto)}</strong></div></section>
   <section class="stats"><div class="stat"><span>Entrate</span><strong class="positive">${euro(r.entrate)}</strong></div><div class="stat"><span>Uscite pagate</span><strong>${euro(r.uscite)}</strong></div><div class="stat savings"><span>🐷 Risparmi del periodo</span><strong>${euro(r.risparmi)}</strong></div><div class="stat"><span>Fisse da pagare</span><strong>${euro(r.daPagare)}</strong></div></section>
   <div class="quick">${button('add-uscita','＋ Spesa','primary')}${button('add-entrata','＋ Entrata','secondary')}${button('add-risparmio','＋ Risparmio','secondary saving-btn')}</div>
@@ -86,6 +88,15 @@ function risparmi(){
   const f=contoRisparmi(dati);
   const righe=f.movimenti.map(m=>`<article class="item"><span class="item-icon">🐷</span><div class="item-text"><strong>${e(m.categoria)}</strong><small>${formatoData(m.data)}${m.nota?' · '+e(m.nota):''}</small></div><strong class="amount positive">+${euro(m.importo)}</strong><div class="item-actions">${button('edit-m','✎','icon-btn',`data-id="${e(m.id)}" aria-label="Modifica trasferimento"`)}${button('del-m','✕','icon-btn danger',`data-id="${e(m.id)}" aria-label="Elimina trasferimento"`)}</div></article>`).join('');
   $('#contenuto').innerHTML=`<h2 class="page-title">Conto risparmi</h2><section class="balance"><div class="balance-label">🐷 Saldo conto risparmi</div><div class="balance-value">${euro(f.totale)}</div><div class="forecast">Saldo iniziale <strong>${euro(f.iniziali)}</strong></div><div class="forecast">Trasferimenti dal conto <strong>${euro(f.accantonati)}</strong></div></section><section class="panel"><div class="section-head"><div><h2>Risparmi iniziali</h2><p>Soldi già messi da parte prima di usare l’app.</p></div>${button('edit-iniziali','Imposta','small')}</div><strong class="fund-amount">${euro(f.iniziali)}</strong><p class="footnote">Non modificano il saldo del conto principale. Non includere qui i trasferimenti già registrati nell’app.</p></section><section class="panel"><div class="section-head"><div><h2>Trasferimenti dal conto</h2><p>Tutti i periodi, dal più recente.</p></div>${button('add-risparmio','＋ Trasferisci','small')}</div>${righe||empty('Nessun trasferimento registrato.')}</section><p class="footnote">Ogni trasferimento riduce il conto principale e aumenta il conto risparmi. I movimenti futuri sono elencati ma non inclusi nei saldi fino alla loro data. Modifica o elimina un trasferimento per correggere entrambi i conti.</p>`;
+}
+function editorPeriodo(){
+  apri('Modifica periodo di monitoraggio',campo('Giorno di inizio','giorno','<select name="giorno" id="nuovo-inizio" required>'+opzioniPeriodo(g)+'</select>')+campo('Giorno di fine','fine','<select id="nuova-fine">'+opzioniPeriodo(g,true)+'</select>')+'<p class="footnote" id="anteprima-cambio"></p><p class="footnote">Il nuovo periodo si applica anche allo storico. I movimenti mantengono le date e i due saldi non cambiano. Se non è possibile riallineare le ricorrenze senza alterarle, il cambio viene annullato.</p>',async fd=>{
+    const nuovo=Number(fd.get('giorno'));if(nuovo===g)return true;
+    if(!confirm('Applicare il nuovo periodo anche allo storico?'))return false;
+    busy=true;
+    try{dati=await storage.cambiaPeriodo(dati,nuovo);sincronizzaPeriodo();k=corrente();render();return true;}finally{busy=false;}
+  });
+  collegaPeriodo($('#nuovo-inizio'),$('#nuova-fine'),$('#anteprima-cambio'));
 }
 function editorPrincipale(){
   apri('Saldo iniziale conto principale',campo('Importo (€)','importo',input('importo',(dati.principaleIniziale/100).toFixed(2),'inputmode="decimal" required'))+'<p class="footnote">Inserisci il saldo che avevi prima di tutti i movimenti già registrati nell’app. Non inserire il saldo attuale se hai già registrato entrate e spese. Può essere negativo o zero.</p>',async fd=>{
@@ -131,7 +142,7 @@ async function esporta(){if(busy)return;busy=true;try{const {json,dati:nuovi}=aw
 root.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-act]');if(!b||busy)return;const act=b.dataset.act, ident=b.dataset.id;
   if(act==='logout'){busy=true;try{await storage.logout?.();}catch{}finally{root.replaceChildren();location.reload();}return;}
-  if(act==='refresh'){busy=true;try{dati=await storage.carica();render();toast('Dati aggiornati dal server.');}catch(err){errore(err);}finally{busy=false;}return;}
+  if(act==='refresh'){busy=true;try{dati=await storage.carica();sincronizzaPeriodo();render();toast('Dati aggiornati dal server.');}catch(err){errore(err);}finally{busy=false;}return;}
   if(!dati){if(act==='import')$('#file-backup').click();return;}
   try{
     if(['periodo','risparmi','storico','backup'].includes(act)){vista=act;render();return;}
@@ -148,6 +159,7 @@ root.addEventListener('click',async ev=>{
         try{await storage.cambiaPassword(attuale,nuova);try{await storage.logout();}catch{}root.replaceChildren();alert('Password modificata. Accedi con la nuova password.');location.reload();return false;}finally{busy=false;}
       });return;
     }
+    if(act==='cambia-periodo'){editorPeriodo();return;}
     if(act==='edit-principale'){editorPrincipale();return;}
     if(act==='edit-iniziali'){editorIniziali();return;}
     if(act==='add-f'){editorF();return;}
@@ -164,7 +176,7 @@ $('#modulo').addEventListener('submit',async ev=>{ev.preventDefault();if(busy)re
 $('#file-backup').addEventListener('change',async ev=>{const file=ev.target.files[0];ev.target.value='';if(!file||busy)return;busy=true;try{const nuovo=await storage.leggiBackup(await file.text());if(!confirm(`Sostituire tutti i dati di ${p.nome} con questo backup? (${nuovo.movimenti.length} movimenti, ${nuovo.fisse.length} ricorrenze).`))return;dati=await storage.importa(nuovo);k=corrente();render();toast('Backup importato.');}catch(err){errore(err);}finally{busy=false;}});
 // In caso di dati illeggibili, non sovrascrivere nulla.
 // Aggiornamento automatico al ritorno in primo piano, senza interrompere un editor aperto.
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||busy||dialog.open||!dati)return;busy=true;try{dati=await storage.carica();render();}catch(err){errore(err);}finally{busy=false;}});
-try{dati=await storage.carica();render();}catch(err){$('#contenuto').innerHTML=`<section class="panel"><h2>Impossibile leggere i dati</h2><p>${e(err.message)}. I dati esistenti non sono stati sovrascritti.</p><p>Verifica la connessione e premi Aggiorna dati.</p>${button('import','Ripristina da backup','secondary')}</section>`;}
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||busy||dialog.open||!dati)return;busy=true;try{dati=await storage.carica();sincronizzaPeriodo();render();}catch(err){errore(err);}finally{busy=false;}});
+try{dati=await storage.carica();sincronizzaPeriodo();render();}catch(err){$('#contenuto').innerHTML=`<section class="panel"><h2>Impossibile leggere i dati</h2><p>${e(err.message)}. I dati esistenti non sono stati sovrascritti.</p><p>Verifica la connessione e premi Aggiorna dati.</p>${button('import','Ripristina da backup','secondary')}</section>`;}
 
 }

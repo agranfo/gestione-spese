@@ -1,6 +1,14 @@
-# Gestione spese personali v2.3.1 – nuovo nome e registrazione multiutente
+# Gestione spese personali v2.3.2 – periodo di monitoraggio modificabile
 
-Aggiornamento dalla v2.2 già funzionante. Il sito resta https://agranfo.github.io/spese-coppia/. Gli account esistenti, i loro identificativi, password, dati, revisioni e periodi restano invariati. Ogni nuovo utente verificato ha un bilancio identificato dal proprio UUID Auth, con username univoco e periodo configurabile da 1 a 28 (giorno fisso dopo l'attivazione, per coerenza delle ricorrenze nei mesi corti). I backup storici restano compatibili per i rispettivi titolari.
+Aggiornamento dalla v2.2 già funzionante. Il sito resta https://agranfo.github.io/spese-coppia/. Gli account esistenti, i loro identificativi, password, dati, revisioni e periodi restano invariati. Ogni nuovo utente verificato ha un bilancio identificato dal proprio UUID Auth, con username univoco e periodo configurabile da 1 a 28 (modificabile dalla dashboard). I backup storici restano compatibili per i rispettivi titolari.
+
+## Aggiornamento dalla v2.3 / v2.3.1 alla v2.3.2
+
+1. Esportare un backup privato per ogni bilancio. Estrarre lo ZIP nel repository, mantenendo `js/supabase-config.js`.
+2. In Supabase SQL Editor eseguire `supabase/migrazione-v2.3.2.sql`. Richiede la v2.3 già applicata. Non rieseguire la migrazione v2.3 su un database già aggiornato, perché ripristinerebbe il giorno di Andrea.
+3. Pubblicare con `git add .`, `git commit -m "v2.3.2 - Periodo di monitoraggio modificabile"`, `git push origin main`. Verificare GitHub Actions e il nuovo pulsante dalla dashboard. Non serve cambiare SMTP o Edge Function.
+4. I nuovi utenti devono scegliere il giorno di inizio (1–28) o la fine collegata; gli utenti esistenti conservano la configurazione. Il cambio è sincronizzato e ricalcola anche i riepiloghi passati, lasciando intatte date e importi dei movimenti. Le ricorrenze vengono riallineate per scadenza civile. Se revisioni o pagamenti non sono rappresentabili senza modificare le scadenze o i saldi, l'operazione viene rifiutata prima della scrittura. I backup esportati con questa versione includono il giorno di inizio; per ripristinarli serve la configurazione corrispondente.
+5. Test: tutte le quattro suite precedenti e la nuova `node --experimental-default-type=module tests/periodo.test.mjs` superate (24.304 combinazioni di cambio periodo); test REST simulato su due sessioni, rifiuto revisione obsoleta. Chromium ha bloccato la navigazione di test; SQL reale, browser e PWA da collaudare.
 
 ## Aggiornamento del nome dalla v2.3
 

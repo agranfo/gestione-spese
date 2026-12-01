@@ -21,6 +21,7 @@ export function valida(d,p) {
   assert(Number.isSafeInteger(d.principaleIniziale)&&Math.abs(d.principaleIniziale)<=999999999,'saldo iniziale conto principale');
   assert(d.risparmiIniziali===0||importo(d.risparmiIniziali),'saldo iniziale risparmi');
   assert(d.profilo===p.id,'il backup appartiene a un altro profilo');
+  assert(d.giornoInizioBackup===undefined||d.giornoInizioBackup===p.giornoInizio,'il backup usa un periodo diverso: ripristina prima il giorno di inizio originale');
   assert(data(d.creatoIl)&&(d.ultimoBackup===null||data(d.ultimoBackup)),'date di sistema');
   assert(Array.isArray(d.movimenti)&&Array.isArray(d.fisse)&&obj(d.pagamenti),'struttura');
   const ids=new Set();
@@ -48,7 +49,7 @@ export function creaStorage(profilo, provider=globalThis.localStorage, preferenz
   async function carica(){const raw=await provider.getItem(profilo.chiaveStorage);if(raw===null){const d=vuoto(profilo);await salva(d);return d;}return valida(JSON.parse(raw),profilo);}
   async function salva(d){const pulito=valida(d,profilo);await provider.setItem(profilo.chiaveStorage,JSON.stringify(pulito));return pulito;}
   async function elenca(){return (await carica()).movimenti;}
-  async function esporta(d){const copia=valida(d,profilo);copia.ultimoBackup=dataISO();return {json:JSON.stringify(copia,null,2),dati:copia};}
+  async function esporta(d){const copia=valida(d,profilo);copia.ultimoBackup=dataISO();copia.giornoInizioBackup=profilo.giornoInizio;return {json:JSON.stringify(copia,null,2),dati:copia};}
   async function leggiBackup(json){return valida(JSON.parse(json),profilo);}
   async function importa(d){const copia=valida(d,profilo);copia.ultimoBackup=dataISO();return salva(copia);}
   // Preferenza grafica locale, separata dai dati finanziari e dai backup.

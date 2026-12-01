@@ -2,6 +2,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './supabase-config.js';
 import { profiloServer } from './config.js';
 import { creaStorage, valida } from './storage.js';
+import { ricalcolaPeriodo } from './modello.js';
 
 // Il nome utente è un alias privato associato al bilancio nel database.
 export function normalizzaUsername(username){
@@ -56,14 +57,24 @@ export function creaBackend({url=SUPABASE_URL,key=SUPABASE_KEY,fetcher=globalThi
     if(!p)throw Error('Profilo non valido.');
     let revisione=prima.revisione, iniziale=prima;
     const provider={
-      async getItem(k){if(k!==p.chiaveStorage)throw Error('Accesso non consentito.');const r=iniziale??await leggi();iniziale=null;if(r.profilo!==p.id)throw Error('Profilo non valido.');revisione=r.revisione;return r.dati===null?null:JSON.stringify(valida(r.dati,p));},
+      async getItem(k){if(k!==p.chiaveStorage)throw Error('Accesso non consentito.');const r=iniziale??await leggi();iniziale=null;if(r.profilo!==p.id)throw Error('Profilo non valido.');const aggiornato=profiloServer(r,uid);if(!aggiornato)throw Error('Periodo non valido.');const pulito=r.dati===null?null:valida(r.dati,aggiornato);p.giornoInizio=aggiornato.giornoInizio;revisione=r.revisione;return pulito===null?null:JSON.stringify(pulito);},
       async setItem(k,v){if(k!==p.chiaveStorage)throw Error('Accesso non consentito.');const d=valida(JSON.parse(v),p);const next=revisione+1;
-        const rows=await richiesta(endpoint+'&revisione=eq.'+revisione+'&select=revisione',{method:'PATCH',token:await token(),body:{dati:d,revisione:next},headers:{Prefer:'return=representation'}});
+        const rows=await richiesta(endpoint+'&revisione=eq.'+revisione+'&giorno_inizio=eq.'+p.giornoInizio+'&select=revisione',{method:'PATCH',token:await token(),body:{dati:d,revisione:next},headers:{Prefer:'return=representation'}});
         if(!Array.isArray(rows)||rows.length!==1||rows[0].revisione!==next)throw Error('I dati sono cambiati su un altro dispositivo. Aggiorna i dati e ripeti la modifica.');
         revisione=next;
       }
     };
     const storage=creaStorage(p,provider,preferenze);
+    storage.cambiaPeriodo=async(dati,nuovo)=>{
+      if(!Number.isInteger(nuovo)||nuovo<1||nuovo>28)throw Error('Scegli un giorno da 1 a 28.');
+      if(nuovo===p.giornoInizio)return dati;
+      const vecchio=p.giornoInizio;
+      const convertito=valida(ricalcolaPeriodo(valida(dati,p),vecchio,nuovo),{...p,giornoInizio:nuovo});
+      const next=revisione+1;
+      const r=await richiesta('/rest/v1/rpc/cambia_periodo_personale',{method:'POST',token:await token(),body:{giorno:nuovo,giorno_atteso:vecchio,revisione_attesa:revisione,dati_nuovi:convertito}});
+      if(r!==next)throw Error('I dati sono cambiati su un altro dispositivo. Aggiorna i dati e riprova.');
+      revisione=next;p.giornoInizio=nuovo;iniziale=null;return convertito;
+    };
     storage.cambiaPassword=async(attuale,nuova)=>{
       verificaNuovaPassword(nuova);
       if(!attuale||attuale===nuova)throw Error('Inserisci la password attuale e una nuova password diversa.');

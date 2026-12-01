@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {creaBackend,normalizzaUsername,normalizzaCodice,verificaNuovaPassword} from '../js/backend.js';
 const ids={a:'00000000-0000-4000-8000-000000000001',g:'00000000-0000-4000-8000-000000000002',n:'00000000-0000-4000-8000-000000000003',m:'00000000-0000-4000-8000-000000000004'};
-const rows={a:{profilo:'andrea',username:null,dati:null,revisione:0},g:{profilo:'giulia',username:null,dati:null,revisione:0}};
+const rows={a:{profilo:'andrea',username:null,dati:null,revisione:0,giorno_inizio:10},g:{profilo:'giulia',username:null,dati:null,revisione:0,giorno_inizio:1}};
 const passwords={a:'test-password',g:'test-password-2'};
 const emails={'a@test.example':'a','g@test.example':'g'};
 const requested=new Map();
@@ -30,6 +30,7 @@ async function fetcher(url,opt){
   const bearer=opt.headers.Authorization?.slice(7),who=bearer?.replace(/^otp-/,'') ,r=rows[who];
   if(u.pathname==='/rest/v1/rpc/crea_profilo_personale'){if(!verified.has(who))return reply({},403);rows[who]??={profilo:ids[who],username:null,dati:null,revisione:0,giorno_inizio:1};return reply(null);}
   if(u.pathname==='/rest/v1/rpc/configura_profilo_personale'){if(!r)return reply({},403);if(Object.values(rows).some(x=>x!==r&&x.username===body.nuovo))return reply({message:'username_taken'},400);if(r.username&&r.username!==body.nuovo)return reply({message:'username_gia_impostato'},400);if(!r.username&&r.profilo===ids[who]&&r.dati===null)r.giorno_inizio=body.giorno;r.username=body.nuovo;return reply(r.username);}
+  if(u.pathname==='/rest/v1/rpc/cambia_periodo_personale'){if(!r||r.revisione!==body.revisione_attesa||r.giorno_inizio!==body.giorno_atteso)return reply(null);r.giorno_inizio=body.giorno;r.dati=body.dati_nuovi;r.revisione++;return reply(r.revisione);}
   if(u.pathname==='/auth/v1/user'){
     assert.equal(opt.method,'PUT');
     if(!r||(!bearer.startsWith('otp-')&&body.current_password!==passwords[who]))return reply({error_code:'invalid_credentials'},400);
@@ -37,7 +38,7 @@ async function fetcher(url,opt){
   }
   if(!r||u.searchParams.get('user_id')!=='eq.'+ids[who])return reply([]);
   if(opt.method==='PATCH'){
-    if(u.searchParams.get('revisione')!=='eq.'+r.revisione)return reply([]);
+    if(u.searchParams.get('revisione')!=='eq.'+r.revisione||u.searchParams.get('giorno_inizio')!=='eq.'+r.giorno_inizio)return reply([]);
     Object.assign(r,body);return reply([{revisione:r.revisione}]);
   }
   return reply([r]);
@@ -86,3 +87,14 @@ await b.inviaCodice('n@test.example');const NR=await b.verificaCodice('n@test.ex
 assert.equal((await (await b.accedi('Agranfo','nuova-password')).storage.carica()).risparmiIniziali,30000);
 console.log('OK: registrazione pubblica simulata, OTP, nuovi profili distinti, periodo, backup e recupero.');
 console.log('OK: REST simulata, OTP, recupero, alias, login, rifiuto password, cambio password, saldi condivisi, conflitti, logout, backup separati. RLS reale da verificare su Supabase.');
+
+const B1=await b.accedi('Agranfo','nuova-password'),B2=await b.accedi('Agranfo','nuova-password');
+const bd1=await B1.storage.carica(),bd2=await B2.storage.carica();
+const changed=await B1.storage.cambiaPeriodo(bd1,20);assert.equal(B1.profilo.giornoInizio,20);assert.equal(changed.risparmiIniziali,30000);
+await assert.rejects(()=>B2.storage.cambiaPeriodo(bd2,5),/altro dispositivo/);
+await assert.rejects(()=>B2.storage.salva(bd2),/altro dispositivo/);
+assert.equal((await B2.storage.carica()).risparmiIniziali,30000);assert.equal(B2.profilo.giornoInizio,20);
+assert.equal((await b.accedi('Agranfo','nuova-password')).profilo.giornoInizio,20);
+assert.equal((await b.accedi('Giulia','test-password-2')).profilo.giornoInizio,1);
+assert.equal((await b.accedi('nuovo','nuova-pass-456')).profilo.giornoInizio,15);
+console.log('OK: cambio periodo lato backend simulato, conflitto tra dispositivi, aggiornamento profili e isolamento.');

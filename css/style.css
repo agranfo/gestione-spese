@@ -696,3 +696,5 @@ dialog::backdrop {
 #auth-error:not(:empty){margin:12px 0;}
 [hidden]{display:none!important;}
 .update-banner{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94vw,420px);z-index:10;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 6px 25px #0003;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.84rem;}
+
+.period-settings{display:flex;justify-content:center;margin:0 0 1rem}.period-settings button{width:100%;max-width:420px}
